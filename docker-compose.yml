@@ -1,0 +1,155 @@
+services:
+  namenode:
+    image: apache/hadoop:3.4.3
+    container_name: namenode
+    hostname: namenode
+    user: root
+    command: >
+      bash -c "
+      mkdir -p /tmp/hadoop-data/namenode &&
+      chown -R hadoop:hadoop /tmp/hadoop-data/namenode &&
+      if [ ! -d /tmp/hadoop-data/namenode/current ]; then
+      su -s /bin/bash hadoop -c '/opt/hadoop/bin/hdfs namenode -format -force -nonInteractive';
+      fi &&
+      su -s /bin/bash hadoop -c '/opt/hadoop/bin/hdfs namenode'
+      "
+    ports:
+      - "9870:9870"
+      - "8020:8020"
+    volumes:
+      - ./conf/core-site.xml:/opt/hadoop/etc/hadoop/core-site.xml:ro
+      - ./conf/hdfs-site.xml:/opt/hadoop/etc/hadoop/hdfs-site.xml:ro
+      - ./conf/mapred-site.xml:/opt/hadoop/etc/hadoop/mapred-site.xml:ro
+      - ./conf/yarn-site.xml:/opt/hadoop/etc/hadoop/yarn-site.xml:ro
+      - namenode-data:/tmp/hadoop-data
+
+  datanode1:
+    image: apache/hadoop:3.4.3
+    container_name: datanode1
+    hostname: datanode1
+    user: root
+    command: >
+      bash -c "
+      mkdir -p /tmp/hadoop-data/datanode &&
+      chown -R hadoop:hadoop /tmp/hadoop-data/datanode &&
+      su -s /bin/bash hadoop -c '/opt/hadoop/bin/hdfs datanode'
+      "
+    ports:
+      - "9864:9864"
+    volumes:
+      - ./conf/core-site.xml:/opt/hadoop/etc/hadoop/core-site.xml:ro
+      - ./conf/hdfs-site.xml:/opt/hadoop/etc/hadoop/hdfs-site.xml:ro
+      - ./conf/mapred-site.xml:/opt/hadoop/etc/hadoop/mapred-site.xml:ro
+      - ./conf/yarn-site.xml:/opt/hadoop/etc/hadoop/yarn-site.xml:ro
+      - datanode1-data:/tmp/hadoop-data
+    depends_on:
+      - namenode
+
+  datanode2:
+    image: apache/hadoop:3.4.3
+    container_name: datanode2
+    hostname: datanode2
+    user: root
+    command: >
+      bash -c "
+      mkdir -p /tmp/hadoop-data/datanode &&
+      chown -R hadoop:hadoop /tmp/hadoop-data/datanode &&
+      su -s /bin/bash hadoop -c '/opt/hadoop/bin/hdfs datanode'
+      "
+    ports:
+      - "9865:9864"
+    volumes:
+      - ./conf/core-site.xml:/opt/hadoop/etc/hadoop/core-site.xml:ro
+      - ./conf/hdfs-site.xml:/opt/hadoop/etc/hadoop/hdfs-site.xml:ro
+      - ./conf/mapred-site.xml:/opt/hadoop/etc/hadoop/mapred-site.xml:ro
+      - ./conf/yarn-site.xml:/opt/hadoop/etc/hadoop/yarn-site.xml:ro
+      - datanode2-data:/tmp/hadoop-data
+    depends_on:
+      - namenode
+
+  resourcemanager:
+    image: apache/hadoop:3.4.3
+    container_name: resourcemanager
+    hostname: resourcemanager
+    user: root
+    command: >
+      bash -c "
+      mkdir -p /tmp/hadoop-yarn &&
+      chown -R hadoop:hadoop /tmp/hadoop-yarn &&
+      su -s /bin/bash hadoop -c '/opt/hadoop/bin/yarn resourcemanager'
+      "
+    ports:
+      - "8088:8088"
+    volumes:
+      - ./conf/core-site.xml:/opt/hadoop/etc/hadoop/core-site.xml:ro
+      - ./conf/hdfs-site.xml:/opt/hadoop/etc/hadoop/hdfs-site.xml:ro
+      - ./conf/mapred-site.xml:/opt/hadoop/etc/hadoop/mapred-site.xml:ro
+      - ./conf/yarn-site.xml:/opt/hadoop/etc/hadoop/yarn-site.xml:ro
+      - resourcemanager-data:/tmp/hadoop-yarn
+
+  nodemanager1:
+    image: apache/hadoop:3.4.3
+    container_name: nodemanager1
+    hostname: nodemanager1
+    user: root
+    command: >
+      bash -c "
+      mkdir -p /tmp/hadoop-yarn &&
+      chown -R hadoop:hadoop /tmp/hadoop-yarn &&
+      su -s /bin/bash hadoop -c '/opt/hadoop/bin/yarn nodemanager'
+      "
+    ports:
+      - "8042:8042"
+    volumes:
+      - ./conf/core-site.xml:/opt/hadoop/etc/hadoop/core-site.xml:ro
+      - ./conf/hdfs-site.xml:/opt/hadoop/etc/hadoop/hdfs-site.xml:ro
+      - ./conf/mapred-site.xml:/opt/hadoop/etc/hadoop/mapred-site.xml:ro
+      - ./conf/yarn-site.xml:/opt/hadoop/etc/hadoop/yarn-site.xml:ro
+      - nodemanager1-data:/tmp/hadoop-yarn
+    depends_on:
+      - resourcemanager
+      - datanode1
+
+  nodemanager2:
+    image: apache/hadoop:3.4.3
+    container_name: nodemanager2
+    hostname: nodemanager2
+    user: root
+    command: >
+      bash -c "
+      mkdir -p /tmp/hadoop-yarn &&
+      chown -R hadoop:hadoop /tmp/hadoop-yarn &&
+      su -s /bin/bash hadoop -c '/opt/hadoop/bin/yarn nodemanager'
+      "
+    ports:
+      - "8043:8042"
+    volumes:
+      - ./conf/core-site.xml:/opt/hadoop/etc/hadoop/core-site.xml:ro
+      - ./conf/hdfs-site.xml:/opt/hadoop/etc/hadoop/hdfs-site.xml:ro
+      - ./conf/mapred-site.xml:/opt/hadoop/etc/hadoop/mapred-site.xml:ro
+      - ./conf/yarn-site.xml:/opt/hadoop/etc/hadoop/yarn-site.xml:ro
+      - nodemanager2-data:/tmp/hadoop-yarn
+    depends_on:
+      - resourcemanager
+      - datanode2
+
+  spark:
+    image: spark:3.5.9-python3
+    container_name: spark
+    hostname: spark
+    user: root
+    command: sleep infinity
+    environment:
+      - HADOOP_USER_NAME=hadoop
+    volumes:
+      - ./proyek_akhir_bigdata:/work
+    depends_on:
+      - namenode
+
+volumes:
+  namenode-data:
+  datanode1-data:
+  datanode2-data:
+  resourcemanager-data:
+  nodemanager1-data:
+  nodemanager2-data:
