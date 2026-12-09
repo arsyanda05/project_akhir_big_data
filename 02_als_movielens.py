@@ -22,7 +22,7 @@ print("Train:", train.count(), "| Test:", test.count())
 
 # Model ALS
 als = ALS(userCol="userId", itemCol="movieId", ratingCol="rating",
-          rank=10, maxIter=10, regParam=0.1,
+          rank=20, maxIter=10, regParam=0.1,
           coldStartStrategy="drop", nonnegative=True)
 model = als.fit(train)
 
@@ -38,10 +38,10 @@ print("Prediksi yang bisa dievaluasi:", pred.count(), "dari", test.count())
 rec = model.recommendForAllUsers(10)
 rec_flat = (rec.select("userId", F.explode("recommendations").alias("r"))
                .select("userId", F.col("r.movieId").alias("movieId"),
-                       F.round("r.rating", 3).alias("pred_rating")))
+                       F.round(F.least(F.col("r.rating"), F.lit(5.0)), 3).alias("pred_rating")))
 movies = df.select("movieId", "title", "genres").dropDuplicates(["movieId"])
 rec_flat = rec_flat.join(movies, "movieId").orderBy("userId", F.desc("pred_rating"))
-rec_flat.show(10, truncate=False)
+rec_flat.select("userId", "pred_rating", "title").show(10, truncate=False)
 
 model.write().overwrite().save(MODEL_DIR)
 rec_flat.write.mode("overwrite").parquet(OUT_DIR + "/rekomendasi_top10")
