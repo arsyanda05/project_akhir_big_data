@@ -48,9 +48,9 @@ movies_schema = StructType([
     StructField("genres",  StringType(),  True),
 ])
 
-ratings_raw = (spark.read.option("header", True).option("sep", ";")
+ratings_raw = (spark.read.option("header", True).option("sep", ",")
                .schema(ratings_schema).csv(RAW_DIR + "/ratings.csv"))
-movies_raw = (spark.read.option("header", True).option("sep", ";")
+movies_raw = (spark.read.option("header", True).option("sep", ",")
               .schema(movies_schema).csv(RAW_DIR + "/movies.csv"))
 
 print("\n=== Sumber data:", RAW_DIR)
@@ -113,13 +113,40 @@ ratings = (ratings
            .withColumn("rated_at", F.to_timestamp(F.from_unixtime("timestamp")))
            .withColumn("rating_year", F.year("rated_at")))
 
+# Pembersihan 1: buang menit dengan 30+ rating dari satu user
+from pyspark.sql import Window
+n_awal = ratings.count()
+w = Window.partitionBy("userId", F.date_trunc("minute", "rated_at"))
+ratings = (ratings.withColumn("n_menit", F.count("*").over(w))
+                  .filter(F.col("n_menit") < 30)
+                  .drop("n_menit"))
+print("Baris awal:", n_awal, "| setelah buang burst:", ratings.count())
+
 # Judul tanpa tahun -> regexp_extract mengembalikan "" -> dijadikan NULL
 _yr = F.regexp_extract("title", r"\((\d{4})\)\s*$", 1)
 movies = movies.withColumn(
     "release_year",
     F.when(_yr != "", _yr.cast("int")))
 
-df = ratings.join(movies, on="movieId", how="inner").cache()
+df = ratings.join(movies, on="movieId", how="inner")
+print("Setelah join:", df.count())
+
+# Pembersihan 2: gabung ID ganda lalu buang duplikat (userId, movieId)
+df = df.withColumn("movieId",
+        F.when(F.col("movieId") == 258279, 203218)
+         .when(F.col("movieId") == 203449, 206117)
+         .otherwise(F.col("movieId")))
+df = df.dropDuplicates(["userId", "movieId"])
+print("Setelah gabung ID ganda:", df.count())
+
+# Pembersihan 3: buang genre Unknown
+df = df.filter(F.col("genres") != "Unknown")
+print("Setelah buang Unknown:", df.count())
+
+# Pembersihan 4: buang film yang hanya dirating 1 user (paling akhir)
+cnt = df.groupBy("movieId").count().filter("count >= 2").select("movieId")
+df = df.join(cnt, "movieId", "inner").cache()
+print("Setelah buang film <2 rating:", df.count())
 print("\n=== [B3] Data gabungan bersih:", df.count(), "baris |",
       df.select("userId").distinct().count(), "user |",
       df.select("movieId").distinct().count(), "film")
