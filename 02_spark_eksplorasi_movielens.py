@@ -6,7 +6,7 @@ from pyspark.sql.types import (StructType, StructField, IntegerType,
 
 # Konfigurasi Hadoop
 BASE_PATH = os.environ.get("BASE_PATH",
-                           "hdfs://localhost:9000/user/hadoop/movielens")
+                           "hdfs://namenode:8020/user/hadoop/proyek_akhir_bigdata/movielens")
 RAW_DIR = BASE_PATH + "/raw"
 CLEAN_DIR = BASE_PATH + "/clean"
 
@@ -15,7 +15,7 @@ MIN_RATINGS_MOVIE = 50               # ambang untuk "film terbaik"
 
 spark = (SparkSession.builder
          .appName("MovieLens-ALS-Eksplorasi")
-         .config("spark.sql.shuffle.partitions", "8")  
+         .config("spark.sql.shuffle.partitions", "8")
          .getOrCreate())
 spark.sparkContext.setLogLevel("WARN")
 
@@ -201,6 +201,7 @@ um = df.groupBy("userId").agg(F.avg("rating").alias("user_mean"))
    .orderBy(F.desc("selisih_vs_rata_user")).show(25, truncate=False))
 
 # B5. Simpan data bersih ke HDFS.
+# Catatan: menimpa clean/ratings_movies (isinya sama dengan hasil 01_csv_bersih_ke_parquet.py).
 (df.select("userId", "movieId", "rating", "title", "genres",
            "release_year", "rating_year")
    .write.mode("overwrite").parquet(CLEAN_DIR + "/ratings_movies"))

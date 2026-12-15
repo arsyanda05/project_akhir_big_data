@@ -1,4 +1,5 @@
 # -*- coding: utf-8 -*-
+# Simpan rekomendasi dan genre favorit dari HDFS ke MongoDB.
 import os
 from pyspark.sql import SparkSession
 from pymongo import MongoClient

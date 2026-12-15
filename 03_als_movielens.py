@@ -10,7 +10,7 @@ CLEAN_DIR = BASE_PATH + "/clean/ratings_movies"
 MODEL_DIR = BASE_PATH + "/model/als_model"
 OUT_DIR = BASE_PATH + "/output"
 
-# Bobot hybrid: 1.0 = ALS saja, 0.0 = genre saja. Isi dengan hasil 03_tuning_als.py
+# Bobot hybrid: 1.0 = ALS saja, 0.0 = genre saja. Isi dengan hasil 04_tuning_als.py
 W_ALS = float(os.environ.get("W_ALS", "0.5"))
 RANK, MAX_ITER, REG_PARAM = 20, 10, 0.1     # hasil tuning ALS
 TOP_N = 10
