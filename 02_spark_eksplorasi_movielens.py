@@ -1,23 +1,10 @@
-# -*- coding: utf-8 -*-
-"""
-Proyek Akhir Big Data - Sistem Rekomendasi Film (MovieLens) dengan ALS
-Bagian A (baca dari HDFS) + Bagian B (Apache Spark: struktur, cleaning,
-transformasi, minimal 3 analisis).
-
-Jalankan:
-    spark-submit 01_spark_eksplorasi_movielens.py
-Untuk uji lokal tanpa HDFS:
-    BASE_PATH=file:///path/ke/folder_csv spark-submit 01_spark_eksplorasi_movielens.py
-"""
+# Eksplorasi data MovieLens menggunakan Apache Spark.
 import os
 from pyspark.sql import SparkSession, functions as F
 from pyspark.sql.types import (StructType, StructField, IntegerType,
                                DoubleType, LongType, StringType)
 
-# ----------------------------------------------------------------------
-# KONFIGURASI  -> sesuaikan dengan lingkungan Hadoop Anda
-# ----------------------------------------------------------------------
-# Cek alamat NameNode:  hdfs getconf -confKey fs.defaultFS
+# Konfigurasi Hadoop
 BASE_PATH = os.environ.get("BASE_PATH",
                            "hdfs://localhost:9000/user/hadoop/movielens")
 RAW_DIR = BASE_PATH + "/raw"
@@ -28,14 +15,12 @@ MIN_RATINGS_MOVIE = 50               # ambang untuk "film terbaik"
 
 spark = (SparkSession.builder
          .appName("MovieLens-ALS-Eksplorasi")
-         .config("spark.sql.shuffle.partitions", "8")  # data kecil -> 8 cukup
+         .config("spark.sql.shuffle.partitions", "8")  
          .getOrCreate())
 spark.sparkContext.setLogLevel("WARN")
 
-# ======================================================================
-# A. MEMBACA DATASET DARI HDFS
-# ======================================================================
-# File memakai pemisah titik koma (;) -> wajib sep=";"
+# A. Baca dataset dari HDFS
+# File CSV memakai pemisah koma.
 ratings_schema = StructType([
     StructField("userId",    IntegerType(), True),
     StructField("movieId",   IntegerType(), True),
@@ -55,23 +40,20 @@ movies_raw = (spark.read.option("header", True).option("sep", ",")
 
 print("\n=== Sumber data:", RAW_DIR)
 
-# ======================================================================
-# B. APACHE SPARK
-# ======================================================================
-# ---- B1. Struktur, tipe data, jumlah baris -----------------------------
+# B1. Struktur dan jumlah baris
 print("\n=== [B1] Struktur & jumlah baris (data mentah)")
 ratings_raw.printSchema()
 movies_raw.printSchema()
 print("ratings (mentah) :", ratings_raw.count(), "baris")
 print("movies  (mentah) :", movies_raw.count(), "baris")
 
-# Ambil subset proyek: userId 1 - 420
+# Ambil subset userId 1-420.
 ratings_sub = ratings_raw.filter(F.col("userId").between(USER_MIN, USER_MAX))
 print(f"ratings userId {USER_MIN}-{USER_MAX} :", ratings_sub.count(), "baris")
 ratings_sub.show(5)
 movies_raw.show(5, truncate=False)
 
-# ---- B2. Data kosong, duplikasi, data tidak valid ----------------------
+# B2. Kualitas data
 print("\n=== [B2] Kualitas data")
 print("Nilai null per kolom - ratings:")
 ratings_sub.select([F.sum(F.col(c).isNull().cast("int")).alias(c)
@@ -91,7 +73,7 @@ n_nogenre = movies_raw.filter(F.col("genres") == "(no genres listed)").count()
 print("Film '(no genres listed)':", n_nogenre,
       "| genres NULL:", movies_raw.filter(F.col("genres").isNull()).count())
 
-# Pembersihan
+# Bersihkan data rating dan film.
 ratings = (ratings_sub
            .dropna(subset=["userId", "movieId", "rating"])
            .dropDuplicates(["userId", "movieId"])
@@ -105,15 +87,12 @@ movies = (movies_raw
                              (F.col("genres") == "(no genres listed)"),
                              F.lit("Unknown")).otherwise(F.col("genres"))))
 
-# ---- B3. Transformasi data ---------------------------------------------
-# - timestamp (detik epoch) -> tanggal & tahun rating
-# - tahun rilis diambil dari judul, mis. "Toy Story (1995)"
-# - gabungkan ratings + movies (inner join: buang rating tanpa film)
+# B3. Transformasi data
 ratings = (ratings
            .withColumn("rated_at", F.to_timestamp(F.from_unixtime("timestamp")))
            .withColumn("rating_year", F.year("rated_at")))
 
-# Pembersihan 1: buang menit dengan 30+ rating dari satu user
+# Hapus burst rating per menit dari user.
 from pyspark.sql import Window
 n_awal = ratings.count()
 w = Window.partitionBy("userId", F.date_trunc("minute", "rated_at"))
@@ -122,7 +101,7 @@ ratings = (ratings.withColumn("n_menit", F.count("*").over(w))
                   .drop("n_menit"))
 print("Baris awal:", n_awal, "| setelah buang burst:", ratings.count())
 
-# Judul tanpa tahun -> regexp_extract mengembalikan "" -> dijadikan NULL
+# Judul tanpa tahun disimpan sebagai NULL.
 _yr = F.regexp_extract("title", r"\((\d{4})\)\s*$", 1)
 movies = movies.withColumn(
     "release_year",
@@ -131,7 +110,7 @@ movies = movies.withColumn(
 df = ratings.join(movies, on="movieId", how="inner")
 print("Setelah join:", df.count())
 
-# Pembersihan 2: gabung ID ganda lalu buang duplikat (userId, movieId)
+# Gabungkan ID film ganda dan hapus duplikat.
 df = df.withColumn("movieId",
         F.when(F.col("movieId") == 258279, 203218)
          .when(F.col("movieId") == 203449, 206117)
@@ -139,11 +118,11 @@ df = df.withColumn("movieId",
 df = df.dropDuplicates(["userId", "movieId"])
 print("Setelah gabung ID ganda:", df.count())
 
-# Pembersihan 3: buang genre Unknown
+# Hapus film tanpa genre.
 df = df.filter(F.col("genres") != "Unknown")
 print("Setelah buang Unknown:", df.count())
 
-# Pembersihan 4: buang film yang hanya dirating 1 user (paling akhir)
+# Hapus film dengan kurang dari dua rating.
 cnt = df.groupBy("movieId").count().filter("count >= 2").select("movieId")
 df = df.join(cnt, "movieId", "inner").cache()
 print("Setelah buang film <2 rating:", df.count())
@@ -152,10 +131,10 @@ print("\n=== [B3] Data gabungan bersih:", df.count(), "baris |",
       df.select("movieId").distinct().count(), "film")
 df.show(5, truncate=False)
 
-# Satu baris per (rating, genre) -> basis analisis genre
+# Satu baris untuk setiap pasangan rating dan genre.
 df_genre = df.withColumn("genre", F.explode(F.split("genres", r"\|")))
 
-# ---- B4. Analisis (Spark DataFrame API + Spark SQL) --------------------
+# B4. Analisis
 print("\n=== [B4-1] Distribusi nilai rating (agregasi)")
 (df.groupBy("rating").agg(F.count("*").alias("jumlah"))
    .withColumn("persen", F.round(F.col("jumlah") * 100 / df.count(), 2))
@@ -205,7 +184,23 @@ print("\n=== [B4-5] Rating per tahun & rata-rata rating per dekade rilis")
         F.round(F.avg("rating"), 3).alias("rata_rating"))
    .orderBy("dekade").show(20))
 
-# ---- B5. Simpan data bersih kembali ke HDFS (dipakai tahap ALS) ---------
+print("\n=== [B4-6] Genre favorit tiap user (dasar profil genre model hybrid)")
+w_fav = Window.partitionBy("userId").orderBy(F.desc("n"), F.desc("avg"))
+fav = (df_genre.groupBy("userId", "genre")
+       .agg(F.count("*").alias("n"), F.avg("rating").alias("avg"))
+       .withColumn("r", F.row_number().over(w_fav)).filter("r = 1"))
+fav.groupBy("genre").count().orderBy(F.desc("count")).show(20, truncate=False)
+
+print("\n=== [B4-7] Pengaruh genre pada rating: selisih rating terhadap rata-rata user")
+um = df.groupBy("userId").agg(F.avg("rating").alias("user_mean"))
+(df_genre.join(um, "userId")
+   .withColumn("selisih", F.col("rating") - F.col("user_mean"))
+   .groupBy("genre")
+   .agg(F.round(F.avg("selisih"), 3).alias("selisih_vs_rata_user"),
+        F.count("*").alias("jumlah_rating"))
+   .orderBy(F.desc("selisih_vs_rata_user")).show(25, truncate=False))
+
+# B5. Simpan data bersih ke HDFS.
 (df.select("userId", "movieId", "rating", "title", "genres",
            "release_year", "rating_year")
    .write.mode("overwrite").parquet(CLEAN_DIR + "/ratings_movies"))
