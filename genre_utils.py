@@ -1,10 +1,8 @@
-# -*- coding: utf-8 -*-
-"""Fungsi bersama untuk model rekomendasi hybrid ALS dan genre."""
 from pyspark.sql import functions as F, Window
 from pyspark.ml.evaluation import RegressionEvaluator
 
-SHRINK_K = 3       # kekuatan shrinkage skor genre (makin besar -> makin ke rata-rata user)
-MIN_GENRE_N = 5    # genre favorit hanya dihitung jika user menilai >= 5 film di genre itu
+SHRINK_K = 3      
+MIN_GENRE_N = 5  
 
 
 def clip_rating(col):

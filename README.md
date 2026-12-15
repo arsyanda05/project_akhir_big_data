@@ -99,7 +99,7 @@ Aturan pembersihan data (di dalam script 02, urutan tidak boleh diubah):
 Hasil akhir: 63.938 baris, 419 user, 5.330 film, sparsity 97,14%.
 Analisis yang dihasilkan: distribusi rating, popularitas genre, top 10 film, aktivitas user, rating per tahun dan dekade, genre favorit tiap user, serta selisih rating tiap genre terhadap rata-rata user (bukti bahwa genre berpengaruh pada rating).
 
-Grafik eksplorasi (opsional): jalankan grafik_spark.ipynb di Google Colab dengan movies_clean.csv; hasilnya 9 gambar PNG di folder grafik.
+Grafik (opsional): jalankan grafik.ipynb di Google Colab dengan movies_clean.csv; hasilnya 13 gambar PNG di folder grafik (1-9 eksplorasi data, 10-13 hasil model dan tuning).
 
 Tambahan, export data bersih ke CSV (opsional):
 10. Salin export_csv.py ke folder project_akhir_big_data
@@ -236,7 +236,7 @@ Cek isi MongoDB:
 - console.table(db.rekomendasi_user.find({"genre_favorit.genre": "Sci-Fi"}).limit(3).toArray().map(d => { const f = g => g ? g.genre + " (" + g.n_rating + ")" : "-"; return {user: d.userId, g1: f(d.genre_favorit[0]), g2: f(d.genre_favorit[1]), g3: f(d.genre_favorit[2])}; })) (user dengan genre favorit Sci-Fi)
 - exit
 
-Catatan: data di container mongo hilang jika container dihapus (docker compose down). Jalankan ulang script 04 untuk mengisi kembali, karena sumber datanya masih ada di HDFS.
+Catatan: data di container mongo hilang jika container dihapus (docker compose down). Jalankan ulang script 05 untuk mengisi kembali, karena sumber datanya masih ada di HDFS.
 
 =====================================================
 CEK AKHIR
